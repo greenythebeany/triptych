@@ -145,6 +145,10 @@ npm run dist        # build a Windows installer
 
 The Android project lives in `android/` and is a standard Capacitor project — open it in Android Studio, or build from the command line with `./gradlew assembleRelease` after setting up your own signing keystore in `android/keystore/keystore.properties`.
 
+## What's new in 3.1.0
+
+- **OLED care on the full-screen player:** the cover art, music video and their fades no longer move with the pixel shift, so no gap opens at the edges. On phones the player also reaches past the screen edges, so the shift never shows a strip.
+
 ## What's new in 3.0.0: Made For You
 
 - **Mixes made from your listening on Home**, in "Made For You" (now above "Jump back in"):
