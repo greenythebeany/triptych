@@ -147,7 +147,8 @@ The Android project lives in `android/` and is a standard Capacitor project — 
 
 ## What's new in 3.1.2: Android Auto, properly
 
-- **Home in the car:** your Made For You mixes, Recently played, pinned albums and Recently added, with Liked songs and Downloads at hand. The tabs have icons now: Home, Albums, Artists and Playlists.
+- **Home in the car:** your Made For You mixes, Recently played, pinned albums and Recently added, with Liked songs and Downloads at hand. Albums, artists, playlists and mixes open when tapped.
+- **Triptych's look in the car:** mix tiles drawn like the app's (red duotone covers, dot grid, names in dot matrix), and dot-matrix icons for the tabs and the like, shuffle and repeat buttons.
 - **Like, shuffle and repeat in the car:** next to the skip buttons. Liking works even with the app closed; shuffle in the car is the app's shuffle.
 - **Shuffle play** at the top of every album, playlist and artist.
 - **Downloads in the car:** play downloaded songs with no connection, marked as downloaded.
