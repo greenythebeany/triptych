@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 public class ArtworkProvider extends ContentProvider {
     private static final int SIZE = 512;
     private static final int MAX_CACHED = 400;
-    private static final Pattern SAFE = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
+    static final Pattern SAFE = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
 
     // Cover for a Jellyfin item (a track, album, playlist or artist), or null
     // when it has none. Tracks without their own art use their album's, like
@@ -55,18 +55,38 @@ public class ArtworkProvider extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        Context context = getContext();
+        if (context == null) throw new FileNotFoundException(uri.toString());
+        if (CarTiles.isTile(uri)) {
+            File tile = CarTiles.open(context, uri);
+            if (tile == null) throw new FileNotFoundException(uri.toString());
+            return ParcelFileDescriptor.open(tile, ParcelFileDescriptor.MODE_READ_ONLY);
+        }
         String id = uri.getLastPathSegment();
         String tag = uri.getQueryParameter("tag");
         if (id == null || !SAFE.matcher(id).matches() || (tag != null && !SAFE.matcher(tag).matches())) {
             throw new FileNotFoundException(uri.toString());
         }
-        Context context = getContext();
-        if (context == null) throw new FileNotFoundException(uri.toString());
         File dir = new File(context.getCacheDir(), "car-covers");
         File file = new File(dir, id + "_" + (tag != null ? tag : "none") + ".jpg");
         if (!file.exists()) fetch(context, dir, file, id, tag);
         if (!file.exists()) throw new FileNotFoundException(uri.toString());
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+    }
+
+    // The square cover for a server item, fetched if not cached yet; null
+    // offline or when it has none. For CarTiles' mix tiles.
+    static Bitmap cover(Context context, String id, String tag) {
+        if (id == null || !SAFE.matcher(id).matches() || (tag != null && !tag.isEmpty() && !SAFE.matcher(tag).matches())) return null;
+        String t = tag != null && !tag.isEmpty() ? tag : null;
+        File dir = new File(context.getCacheDir(), "car-covers");
+        File file = new File(dir, id + "_" + (t != null ? t : "none") + ".jpg");
+        if (!file.exists()) fetch(context, dir, file, id, t);
+        return file.exists() ? BitmapFactory.decodeFile(file.getPath()) : null;
+    }
+
+    static void trimCache(File dir) {
+        trim(dir);
     }
 
     private static void fetch(Context context, File dir, File file, String id, String tag) {
