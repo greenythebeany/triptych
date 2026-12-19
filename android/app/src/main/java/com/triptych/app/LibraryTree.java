@@ -120,9 +120,9 @@ final class LibraryTree {
         }
         if (HOME.equals(parentId)) return page > 0 ? out : home();
         if (PLAYLISTS.equals(parentId) && page == 0) {
-            out.add(folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, CarTiles.glyph(context, CarTiles.LIKED, label("liked", "Liked songs"))));
+            out.add(folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_heart")));
             if (CarLibrary.downloads(context).length() > 0) {
-                out.add(folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, CarTiles.glyph(context, CarTiles.DOWNLOADS, label("downloads", "Downloads"))));
+                out.add(folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_download")));
             }
         }
         // Downloads and mixes need no server.
@@ -198,9 +198,9 @@ final class LibraryTree {
             }
         }
         String library = label("library", "Your library");
-        out.add(grouped(folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, CarTiles.glyph(context, CarTiles.LIKED, label("liked", "Liked songs"))), library));
+        out.add(grouped(folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_heart")), library));
         if (CarLibrary.downloads(context).length() > 0) {
-            out.add(grouped(folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, CarTiles.glyph(context, CarTiles.DOWNLOADS, label("downloads", "Downloads"))), library));
+            out.add(grouped(folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_download")), library));
         }
         return out;
     }
@@ -212,8 +212,8 @@ final class LibraryTree {
             case ALBUMS: return folder(ALBUMS, label("albums", "Albums"), MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS, STYLE_GRID, icon("ic_car_album"));
             case ARTISTS: return folder(ARTISTS, label("artists", "Artists"), MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS, STYLE_GRID, icon("ic_car_artist"));
             case PLAYLISTS: return folder(PLAYLISTS, label("playlists", "Playlists"), MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, STYLE_LIST, icon("ic_car_playlist"));
-            case LIKED: return folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, CarTiles.glyph(context, CarTiles.LIKED, label("liked", "Liked songs")));
-            case DOWNLOADS: return folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, CarTiles.glyph(context, CarTiles.DOWNLOADS, label("downloads", "Downloads")));
+            case LIKED: return folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_heart"));
+            case DOWNLOADS: return folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_download"));
             default: break;
         }
         if (mediaId.startsWith("shuffle|")) return shuffleItem(mediaId.substring("shuffle|".length()));
@@ -390,7 +390,7 @@ final class LibraryTree {
             .setMediaId("shuffle|" + where)
             .setMediaMetadata(new MediaMetadata.Builder()
                 .setTitle(label("shufflePlay", "Shuffle play"))
-                .setArtworkUri(CarTiles.glyph(context, CarTiles.SHUFFLE, label("shufflePlay", "Shuffle play")))
+                .setArtworkUri(icon("ic_car_shuffle"))
                 .setIsBrowsable(false)
                 .setIsPlayable(true)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
@@ -399,10 +399,19 @@ final class LibraryTree {
             .build();
     }
 
-    // A Made For You mix: opens to its songs. Its tile is drawn like the
-    // app's (CarTiles).
+    // A Made For You mix: opens to its songs, or plays them all. Its cover
+    // is its first song's.
     private MediaItem mixItem(JSONObject mix) {
-        Uri art = CarTiles.mix(context, mix.optString("title"), mix.optJSONArray("entries"));
+        JSONArray entries = mix.optJSONArray("entries");
+        Uri art = null;
+        int count = entries != null ? entries.length() : 0;
+        if (count > 0) {
+            try {
+                art = ArtworkProvider.forItem(context, new JSONObject(entries.getJSONObject(0).optString("json", "{}")));
+            } catch (Exception ignored) {
+                // No cover then.
+            }
+        }
         Bundle extras = new Bundle();
         extras.putInt(SINGLE_ITEM_HINT, STYLE_GRID);
         extras.putInt(PLAYABLE_HINT, STYLE_LIST);

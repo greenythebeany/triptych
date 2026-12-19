@@ -184,9 +184,6 @@ public class PlaybackService extends MediaLibraryService {
     }
 
     // ---------- Like / shuffle / repeat buttons ----------
-    //
-    // Drawn in the app's dot matrix (ic_btn_*), dimmed when off; the
-    // standard icon is what controllers that only know those fall back on.
 
     private static SessionCommand command(String action) {
         return new SessionCommand(action, Bundle.EMPTY);
@@ -207,21 +204,17 @@ public class PlaybackService extends MediaLibraryService {
         return ImmutableList.of(
             new CommandButton.Builder(liked ? CommandButton.ICON_HEART_FILLED : CommandButton.ICON_HEART_UNFILLED)
                 .setDisplayName(tree.label(liked ? "unlike" : "like", liked ? "Remove from Liked songs" : "Like"))
-                .setCustomIconResId(liked ? R.drawable.ic_btn_heart_on : R.drawable.ic_btn_heart_off)
                 .setSessionCommand(command(COMMAND_LIKE))
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
             new CommandButton.Builder(shuffleOn ? CommandButton.ICON_SHUFFLE_ON : CommandButton.ICON_SHUFFLE_OFF)
                 .setDisplayName(tree.label("shuffle", "Shuffle"))
-                .setCustomIconResId(shuffleOn ? R.drawable.ic_btn_shuffle_on : R.drawable.ic_btn_shuffle_off)
                 .setSessionCommand(command(COMMAND_SHUFFLE))
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
             new CommandButton.Builder(repeat == Player.REPEAT_MODE_ONE ? CommandButton.ICON_REPEAT_ONE
                     : repeat == Player.REPEAT_MODE_ALL ? CommandButton.ICON_REPEAT_ALL : CommandButton.ICON_REPEAT_OFF)
                 .setDisplayName(tree.label("repeat", "Repeat"))
-                .setCustomIconResId(repeat == Player.REPEAT_MODE_ONE ? R.drawable.ic_btn_repeat_one
-                    : repeat == Player.REPEAT_MODE_ALL ? R.drawable.ic_btn_repeat_all : R.drawable.ic_btn_repeat_off)
                 .setSessionCommand(command(COMMAND_REPEAT))
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build());

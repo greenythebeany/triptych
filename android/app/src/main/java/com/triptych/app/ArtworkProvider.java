@@ -30,9 +30,14 @@ import java.util.regex.Pattern;
 // for the user's own server from an item id and tag, so it can't be used to
 // fetch anything else.
 public class ArtworkProvider extends ContentProvider {
-    private static final int SIZE = 512;
+    // Sharp on big car screens: the player shows the cover at several
+    // hundred pixels, often on a high-density display.
+    private static final int SIZE = 1024;
+    // Renamed when the size changed, so no 512px covers are reused.
+    private static final String CACHE_DIR = "car-art";
+    private static final String OLD_CACHE_DIR = "car-covers";
     private static final int MAX_CACHED = 400;
-    static final Pattern SAFE = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
+    private static final Pattern SAFE = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
 
     // Cover for a Jellyfin item (a track, album, playlist or artist), or null
     // when it has none. Tracks without their own art use their album's, like
@@ -50,43 +55,32 @@ public class ArtworkProvider extends ContentProvider {
 
     @Override
     public boolean onCreate() {
+        Context context = getContext();
+        if (context != null) {
+            // 512px covers from before 3.1.2.
+            new Thread(() -> {
+                File[] old = new File(context.getCacheDir(), OLD_CACHE_DIR).listFiles();
+                if (old != null) for (File f : old) f.delete();
+                new File(context.getCacheDir(), OLD_CACHE_DIR).delete();
+            }).start();
+        }
         return true;
     }
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        Context context = getContext();
-        if (context == null) throw new FileNotFoundException(uri.toString());
-        if (CarTiles.isTile(uri)) {
-            File tile = CarTiles.open(context, uri);
-            if (tile == null) throw new FileNotFoundException(uri.toString());
-            return ParcelFileDescriptor.open(tile, ParcelFileDescriptor.MODE_READ_ONLY);
-        }
         String id = uri.getLastPathSegment();
         String tag = uri.getQueryParameter("tag");
         if (id == null || !SAFE.matcher(id).matches() || (tag != null && !SAFE.matcher(tag).matches())) {
             throw new FileNotFoundException(uri.toString());
         }
-        File dir = new File(context.getCacheDir(), "car-covers");
+        Context context = getContext();
+        if (context == null) throw new FileNotFoundException(uri.toString());
+        File dir = new File(context.getCacheDir(), CACHE_DIR);
         File file = new File(dir, id + "_" + (tag != null ? tag : "none") + ".jpg");
         if (!file.exists()) fetch(context, dir, file, id, tag);
         if (!file.exists()) throw new FileNotFoundException(uri.toString());
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
-    }
-
-    // The square cover for a server item, fetched if not cached yet; null
-    // offline or when it has none. For CarTiles' mix tiles.
-    static Bitmap cover(Context context, String id, String tag) {
-        if (id == null || !SAFE.matcher(id).matches() || (tag != null && !tag.isEmpty() && !SAFE.matcher(tag).matches())) return null;
-        String t = tag != null && !tag.isEmpty() ? tag : null;
-        File dir = new File(context.getCacheDir(), "car-covers");
-        File file = new File(dir, id + "_" + (t != null ? t : "none") + ".jpg");
-        if (!file.exists()) fetch(context, dir, file, id, t);
-        return file.exists() ? BitmapFactory.decodeFile(file.getPath()) : null;
-    }
-
-    static void trimCache(File dir) {
-        trim(dir);
     }
 
     private static void fetch(Context context, File dir, File file, String id, String tag) {
@@ -113,7 +107,7 @@ public class ArtworkProvider extends ContentProvider {
             if (!dir.exists() && !dir.mkdirs()) return;
             File tmp = new File(dir, file.getName() + ".tmp");
             try (FileOutputStream out = new FileOutputStream(tmp)) {
-                scaled.compress(Bitmap.CompressFormat.JPEG, 90, out);
+                scaled.compress(Bitmap.CompressFormat.JPEG, 95, out);
             }
             if (!tmp.renameTo(file)) tmp.delete();
             trim(dir);
