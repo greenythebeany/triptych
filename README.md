@@ -145,6 +145,14 @@ npm run dist        # build a Windows installer
 
 The Android project lives in `android/` and is a standard Capacitor project — open it in Android Studio, or build from the command line with `./gradlew assembleRelease` after setting up your own signing keystore in `android/keystore/keystore.properties`.
 
+## What's new in 3.1.1
+
+- **Android Auto:** Triptych shows up in the car. Browse Recently played, Albums, Artists and Playlists (Liked songs first), search, or ask for a song by voice. A song picked in the car plays on through the rest of its album or playlist.
+- **Native playback on Android:** music now plays in Android's own media player instead of the app's web view. It keeps going in the background and after closing the app, and the notification, lock screen, Bluetooth and steering-wheel buttons control it. Pressing play on headphones or when the car connects picks up where you left off.
+- **Seeking at lower quality on Android:** converted streams now jump straight to the new time and show the right song length.
+- **Play counts:** songs that finish while the app is closed still count once you open it again.
+- Crossfade isn't available on Android anymore (songs still play gapless).
+
 ## What's new in 3.1.0
 
 - **OLED care on the full-screen player:** the cover art, music video and their fades no longer move with the pixel shift, so no gap opens at the edges. On phones the player also reaches past the screen edges, so the shift never shows a strip.

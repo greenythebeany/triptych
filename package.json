@@ -1,6 +1,6 @@
 {
   "name": "triptych",
-  "version": "3.2.0",
+  "version": "3.1.1",
   "description": "A sleek, Spotify-style desktop client for your own Jellyfin music server",
   "main": "main.js",
   "author": "",
