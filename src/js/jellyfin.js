@@ -21,6 +21,11 @@ function loadOrCreateDeviceId() {
 }
 const DEVICE_ID = loadOrCreateDeviceId();
 
+// The native player (nativePlayer.js) streams and browses with the same id.
+export function getDeviceId() {
+  return DEVICE_ID;
+}
+
 // Jellyfin makes a separate artist for every collaboration credit it finds
 // in tags ("Pitbull feat. Ne-Yo", "Pitbull & Ke$ha", "Palaye Royale/LP"), so
 // searching one artist -- or the Artists page -- listed several. A credit like that is dropped when one of its names is
@@ -54,7 +59,7 @@ const LEGACY_PREFS = { listening: 'JellyWaveListening', settings: 'JellyWaveSett
 // literal below is only the fallback for the brief window before that
 // resolves (or if neither bridge is available, e.g. running in a plain
 // browser during development).
-let CLIENT_VERSION = '3.1.0';
+let CLIENT_VERSION = '3.1.1';
 
 export function getClientVersion() {
   return CLIENT_VERSION;

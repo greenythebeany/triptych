@@ -3,6 +3,7 @@ import { JellyfinClient, initClientVersion, getClientVersion } from './jellyfin.
 import { SubsonicClient, isSubsonicServer } from './subsonic.js';
 import { LocalLibraryClient, CombinedClient, isLocalLibrarySupported, isLocalLibraryEnabled, localLibraryUsesFolders, isLocalItemId } from './localLibrary.js';
 import { Player, RepeatMode, EQ_PRESETS } from './player.js';
+import { NativePlayer, hasNativePlayer } from './nativePlayer.js';
 import { fetchLyrics, getCachedLyrics, onLyricsUpgraded } from './lyrics.js';
 import { rememberLyrics, startIndexing, stopIndexing, searchByLyrics, indexStatus, onIndexProgress } from './lyricsIndex.js';
 import { addListening, persistLocal as persistListening, getOwnLog, isDirty as listeningDirty, markSynced as listeningSynced, adoptIfLarger, combineLogs, dayKey } from './listening.js';
@@ -163,6 +164,7 @@ const toggleDynamicAccentColor = document.getElementById('toggle-dynamic-accent-
 const toggleOledCare = document.getElementById('toggle-oled-care');
 const crossfadeSlider = document.getElementById('crossfade-slider');
 const crossfadeValue = document.getElementById('crossfade-value');
+const crossfadeRow = crossfadeSlider.closest('.settings-row');
 const toggleReplayGain = document.getElementById('toggle-replaygain');
 const toggleOfflineMode = document.getElementById('toggle-offline-mode');
 const albumArtLookupRow = document.getElementById('album-art-lookup-row');
@@ -1108,7 +1110,9 @@ async function enterApp(username) {
   document.body.classList.toggle('local-mode', !!jellyfin.isLocal);
   document.body.classList.toggle('subsonic-mode', !!jellyfin.isSubsonic);
 
-  player = new Player(jellyfin, currentBitrateKbps);
+  player = hasNativePlayer() ? new NativePlayer(jellyfin, currentBitrateKbps) : new Player(jellyfin, currentBitrateKbps);
+  // ExoPlayer plays gapless but can't crossfade.
+  if (player instanceof NativePlayer) crossfadeRow.hidden = true;
   initCanvasVideo({ panel: lyricsPanel, audio: () => player?.audio, client: () => jellyfin });
   initOledCare();
   syncServerClock();
@@ -1513,6 +1517,7 @@ menuLogout.addEventListener('click', async () => {
   connect?.stop();
   jellyfin = null;
   player?.audio.pause();
+  player?.release?.();
   location.reload();
 });
 menuSettings.addEventListener('click', () => {

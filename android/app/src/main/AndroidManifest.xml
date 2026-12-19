@@ -31,11 +31,28 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Media-session plugin (@capgo/capacitor-media-session): its
-             notification service stops when Triptych is swiped away, and
-             media buttons only reach it while the app is open (see
-             MediaButtonGate.java); it used to show "playing" with
-             Triptych closed. -->
+        <!-- Playback on Android (PlaybackService.java): Media3's ExoPlayer
+             and media session: notification, lock screen, Bluetooth and
+             steering-wheel buttons, Android Auto. The media-session plugin
+             (@capgo/capacitor-media-session) is iOS-only now: its service
+             is never started here, and its button receiver is dropped so
+             buttons reach Media3's instead. -->
+        <service
+            android:name=".PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
         <service
             android:name="com.capgo.mediasession.MediaSessionService"
             android:stopWithTask="true"
@@ -43,13 +60,18 @@
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"
             tools:node="remove" />
-        <receiver
-            android:name=".MediaButtonGate"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MEDIA_BUTTON" />
-            </intent-filter>
-        </receiver>
+
+        <!-- Album covers for Android Auto's browse lists and the media
+             notification (ArtworkProvider.java): the car fetches them
+             itself and only takes content:// URIs. -->
+        <provider
+            android:name=".ArtworkProvider"
+            android:authorities="${applicationId}.artwork"
+            android:exported="true" />
+
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
     </application>
 
     <!-- Permissions -->
@@ -57,6 +79,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Keeps the CPU and Wi-Fi awake while PlaybackService streams with
+         the screen off. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Required to attach a global (session 0) android.media.audiofx effect,
          see LoudnessPlugin.java. Without this, LoudnessEnhancer/Equalizer

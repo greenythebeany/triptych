@@ -93,8 +93,9 @@ export class Player {
     // though, playback stayed paused indefinitely after any interruption,
     // which is exactly the "stops when backgrounded" bug this fixes: only
     // auto-resume if the pause was actually caused by a focus loss (never
-    // override a real, deliberate user pause).
-    if (this._nativeLoudness) {
+    // override a real, deliberate user pause). Not with native playback
+    // (nativePlayer.js): the ExoPlayer holds focus itself.
+    if (this._nativeLoudness && !this.constructor.nativePlayback) {
       this._focusAutoPaused = false;
       this._nativeLoudness.requestAudioFocus().catch(() => {});
       this._nativeLoudness.addListener('audioFocusChange', ({ state }) => {
