@@ -534,5 +534,11 @@
     "turnOff": "Stäng av",
     "phoneDesc": "Spela musiken på den här telefonen tillsammans med din server.",
     "permissionDenied": "Triptych behöver behörighet att läsa musiken på den här telefonen. Du kan ge den i systeminställningarna under Appar → Triptych → Behörigheter."
+  },
+  "car": {
+    "shufflePlay": "Blanda",
+    "signIn": "Öppna Triptych på telefonen och logga in",
+    "recentlyAdded": "Nyligen tillagda",
+    "library": "Ditt bibliotek"
   }
 }

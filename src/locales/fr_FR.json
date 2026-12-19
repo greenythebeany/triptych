@@ -534,5 +534,11 @@
     "turnOff": "Désactiver",
     "phoneDesc": "Écoutez la musique enregistrée sur ce téléphone, en plus de votre serveur.",
     "permissionDenied": "Triptych a besoin de l'autorisation de lire la musique de ce téléphone. Vous pouvez l'accorder dans les paramètres système, sous Applications → Triptych → Autorisations."
+  },
+  "car": {
+    "shufflePlay": "Lecture aléatoire",
+    "signIn": "Ouvrez Triptych sur votre téléphone et connectez-vous",
+    "recentlyAdded": "Ajoutés récemment",
+    "library": "Votre bibliothèque"
   }
 }

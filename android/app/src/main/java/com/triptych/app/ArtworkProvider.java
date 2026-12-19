@@ -20,7 +20,7 @@ import java.net.URL;
 import java.util.Arrays;
 import java.util.regex.Pattern;
 
-// Jellyfin covers as content:// URIs, for Android Auto's browse lists (the
+// Server covers (Jellyfin or Subsonic) as content:// URIs, for Android Auto's browse lists (the
 // car fetches artwork itself and takes no http URLs) and the media
 // notification. Each cover is fetched once with the signed-in session,
 // cropped to a centred square -- covers that aren't square came out
@@ -30,9 +30,14 @@ import java.util.regex.Pattern;
 // for the user's own server from an item id and tag, so it can't be used to
 // fetch anything else.
 public class ArtworkProvider extends ContentProvider {
-    private static final int SIZE = 512;
+    // Sharp on big car screens: the player shows the cover at several
+    // hundred pixels, often on a high-density display.
+    private static final int SIZE = 1024;
+    // Renamed when the size changed, so no 512px covers are reused.
+    private static final String CACHE_DIR = "car-art";
+    private static final String OLD_CACHE_DIR = "car-covers";
     private static final int MAX_CACHED = 400;
-    private static final Pattern SAFE = Pattern.compile("[A-Za-z0-9-]{1,64}");
+    private static final Pattern SAFE = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
 
     // Cover for a Jellyfin item (a track, album, playlist or artist), or null
     // when it has none. Tracks without their own art use their album's, like
@@ -50,6 +55,15 @@ public class ArtworkProvider extends ContentProvider {
 
     @Override
     public boolean onCreate() {
+        Context context = getContext();
+        if (context != null) {
+            // 512px covers from before 3.1.2.
+            new Thread(() -> {
+                File[] old = new File(context.getCacheDir(), OLD_CACHE_DIR).listFiles();
+                if (old != null) for (File f : old) f.delete();
+                new File(context.getCacheDir(), OLD_CACHE_DIR).delete();
+            }).start();
+        }
         return true;
     }
 
@@ -62,7 +76,7 @@ public class ArtworkProvider extends ContentProvider {
         }
         Context context = getContext();
         if (context == null) throw new FileNotFoundException(uri.toString());
-        File dir = new File(context.getCacheDir(), "car-covers");
+        File dir = new File(context.getCacheDir(), CACHE_DIR);
         File file = new File(dir, id + "_" + (tag != null ? tag : "none") + ".jpg");
         if (!file.exists()) fetch(context, dir, file, id, tag);
         if (!file.exists()) throw new FileNotFoundException(uri.toString());
@@ -77,8 +91,10 @@ public class ArtworkProvider extends ContentProvider {
             conn = (HttpURLConnection) new URL(session.imageUrl(id, tag, SIZE)).openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(8000);
-            conn.setRequestProperty("Authorization", session.authHeader());
-            conn.setRequestProperty("X-Emby-Token", session.accessToken);
+            if (!session.subsonic) {
+                conn.setRequestProperty("Authorization", session.authHeader());
+                conn.setRequestProperty("X-Emby-Token", session.accessToken);
+            }
             if (conn.getResponseCode() != 200) return;
             Bitmap source;
             try (InputStream in = conn.getInputStream()) {
@@ -91,7 +107,7 @@ public class ArtworkProvider extends ContentProvider {
             if (!dir.exists() && !dir.mkdirs()) return;
             File tmp = new File(dir, file.getName() + ".tmp");
             try (FileOutputStream out = new FileOutputStream(tmp)) {
-                scaled.compress(Bitmap.CompressFormat.JPEG, 90, out);
+                scaled.compress(Bitmap.CompressFormat.JPEG, 95, out);
             }
             if (!tmp.renameTo(file)) tmp.delete();
             trim(dir);

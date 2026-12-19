@@ -534,5 +534,11 @@
     "turnOff": "Ausschalten",
     "phoneDesc": "Spiele die auf diesem Handy gespeicherte Musik zusammen mit deinem Server ab.",
     "permissionDenied": "Triptych braucht die Berechtigung, die Musik auf diesem Handy zu lesen. Du kannst sie in den Systemeinstellungen unter Apps → Triptych → Berechtigungen erteilen."
+  },
+  "car": {
+    "shufflePlay": "Zufallswiedergabe",
+    "signIn": "Öffne Triptych auf deinem Handy und melde dich an",
+    "recentlyAdded": "Kürzlich hinzugefügt",
+    "library": "Deine Bibliothek"
   }
 }

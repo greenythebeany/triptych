@@ -97,6 +97,12 @@ export class NativePlayer extends Player {
     const native = plugin();
     native.addListener('state', (s) => this._onState(s));
     native.addListener('playsPending', () => this._drainPlays());
+    // The car's shuffle button, while the app runs.
+    native.addListener('command', (c) => {
+      if (c?.action !== 'shuffle') return;
+      this.toggleShuffle();
+      this._emit('shufflechange');
+    });
     native.addListener('error', (e) => console.error('[player] native playback error:', e?.code, e?.message));
     native.setConfig({
       deviceId: getDeviceId(),
@@ -222,6 +228,41 @@ export class NativePlayer extends Player {
   _emit(event, payload) {
     super._emit(event, payload);
     if (event === 'queuechange') this._scheduleSync();
+    if (event === 'queuechange' || event === 'shufflechange') this._scheduleModes();
+  }
+
+  // The car's shuffle button shows the app's shuffle.
+  _scheduleModes() {
+    if (this._modesQueued) return;
+    this._modesQueued = true;
+    queueMicrotask(() => {
+      this._modesQueued = false;
+      if (this.shuffle === this._modesSent) return;
+      this._modesSent = this.shuffle;
+      const shuffle = this.shuffle;
+      this._run((native) => native.setModes({ shuffle }));
+    });
+  }
+
+  // A song liked or unliked in the app: the car's heart follows.
+  noteLiked(trackId, liked) {
+    if (!trackId) return;
+    const shuffle = this.shuffle;
+    plugin()?.setModes({ shuffle, id: trackId, liked: !!liked }).catch(() => {});
+  }
+
+  // What the car lists that only the app knows: { mixes: [{ key, title,
+  // tracks }], pinned: [album], downloads: [track], labels: {} }.
+  // CarLibrary.java keeps it for when the app is closed.
+  async setCarLibrary({ mixes = [], pinned = [], downloads = [], labels = {} }) {
+    const entries = (tracks, max) => Promise.all(tracks.slice(0, max).map((t) => this._entry(t)));
+    const library = {
+      labels,
+      pinned: pinned.map((a) => ({ Id: a.Id, Name: a.Name, AlbumArtist: a.AlbumArtist || '', ImageTags: a.ImageTags || {}, AlbumId: a.AlbumId || a.Id })),
+      mixes: await Promise.all(mixes.map(async (m) => ({ key: m.key, title: m.title, entries: await entries(m.tracks || [], 50) }))),
+      downloads: await entries(downloads, 500)
+    };
+    await plugin()?.setCarLibrary({ library: JSON.stringify(library) });
   }
 
   // An edit around the song playing ("Add to queue", remove, reorder,
@@ -336,6 +377,17 @@ export class NativePlayer extends Player {
       at: Date.now()
     };
     if (s.repeat && s.repeat !== this.repeat) this.repeat = s.repeat;
+    // Liked or unliked from the car: only a change the native player made
+    // (not a report from before the app's own like reached it).
+    if (s.id && s.id === this._likedId && typeof s.liked === 'boolean' && s.liked !== this._liked) {
+      const track = this.queue[s.index];
+      if (track?.Id === s.id && !!track.UserData?.IsFavorite !== s.liked) {
+        track.UserData = { ...(track.UserData || {}), IsFavorite: s.liked };
+        if (!quiet) this._emit('likechange', track);
+      }
+    }
+    this._likedId = s.id;
+    this._liked = s.liked;
     this._syncTicker();
     if (quiet) return;
 

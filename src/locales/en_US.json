@@ -550,5 +550,11 @@
     "camera": "Video camera",
     "play": "Play button",
     "off": "Off"
+  },
+  "car": {
+    "shufflePlay": "Shuffle play",
+    "signIn": "Open Triptych on your phone and sign in",
+    "recentlyAdded": "Recently added",
+    "library": "Your library"
   }
 }

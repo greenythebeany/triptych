@@ -145,6 +145,17 @@ npm run dist        # build a Windows installer
 
 The Android project lives in `android/` and is a standard Capacitor project — open it in Android Studio, or build from the command line with `./gradlew assembleRelease` after setting up your own signing keystore in `android/keystore/keystore.properties`.
 
+## What's new in 3.1.2: Android Auto, properly
+
+- **Home in the car:** your Made For You mixes, Recently played, pinned albums and Recently added, with Liked songs and Downloads at hand. Albums, artists, playlists and mixes open when tapped.
+- **Like, shuffle and repeat in the car:** next to the skip buttons. Liking works even with the app closed; shuffle in the car is the app's shuffle.
+- **Shuffle play** at the top of every album, playlist and artist.
+- **Downloads in the car:** play downloaded songs with no connection, marked as downloaded.
+- **Search in the car** lists songs, albums and artists separately.
+- **Navidrome and other Subsonic servers** can be browsed in the car too.
+- Sharper covers in the car, and the player shows the album under the song ("Artist · Album"). The notification and car show the Triptych logo.
+- Signed out? The car tells you to open Triptych on your phone and sign in.
+
 ## What's new in 3.1.1
 
 - **Android Auto:** Triptych shows up in the car. Browse Recently played, Albums, Artists and Playlists (Liked songs first), search, or ask for a song by voice. A song picked in the car plays on through the rest of its album or playlist.

@@ -536,5 +536,11 @@
     "turnOff": "Vypnout",
     "phoneDesc": "Přehrávejte hudbu uloženou v tomto telefonu spolu se svým serverem.",
     "permissionDenied": "Triptych potřebuje oprávnění ke čtení hudby v tomto telefonu. Povolit ho můžete v nastavení systému v části Aplikace → Triptych → Oprávnění."
+  },
+  "car": {
+    "shufflePlay": "Náhodně přehrát",
+    "signIn": "Otevřete Triptych v telefonu a přihlaste se",
+    "recentlyAdded": "Nedávno přidané",
+    "library": "Vaše knihovna"
   }
 }

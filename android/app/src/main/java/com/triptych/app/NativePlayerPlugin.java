@@ -26,6 +26,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.common.util.concurrent.ListenableFuture;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -83,11 +84,18 @@ public class NativePlayerPlugin extends Plugin {
             notifyListeners("state", state(false));
         }, ContextCompat.getMainExecutor(context));
         PlayLog.setListener(() -> notifyListeners("playsPending", new JSObject()));
+        // The car's shuffle button, while the app runs: its own shuffle.
+        PlaybackService.remote = (action) -> main.post(() -> {
+            JSObject data = new JSObject();
+            data.put("action", action);
+            notifyListeners("command", data);
+        });
     }
 
     @Override
     protected void handleOnDestroy() {
         PlayLog.setListener(null);
+        PlaybackService.remote = null;
         if (controller != null) controller.removeListener(listener);
         if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
         controller = null;
@@ -265,6 +273,40 @@ public class NativePlayerPlugin extends Plugin {
         });
     }
 
+    // { shuffle, id?, liked? }: the app's shuffle, and a song it liked or
+    // unliked, for the car's buttons.
+    @PluginMethod
+    public void setModes(PluginCall call) {
+        Bundle args = new Bundle();
+        args.putBoolean("shuffle", Boolean.TRUE.equals(call.getBoolean("shuffle", false)));
+        String id = call.getString("id");
+        if (id != null) {
+            args.putString("id", id);
+            args.putBoolean("liked", Boolean.TRUE.equals(call.getBoolean("liked", false)));
+        }
+        withController(call, (c) -> {
+            c.sendCustomCommand(new SessionCommand(PlaybackService.COMMAND_MODES, Bundle.EMPTY), args);
+            call.resolve();
+        });
+    }
+
+    // { library }: Made For You mixes, pinned albums, downloads and labels
+    // for Android Auto (CarLibrary), as JSON text.
+    @PluginMethod
+    public void setCarLibrary(PluginCall call) {
+        String library = call.getString("library");
+        if (library == null) {
+            call.reject("library is required");
+            return;
+        }
+        try {
+            CarLibrary.save(getContext(), library);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
+
     // { withItems }: the state, plus the whole queue (each song's JSON) so
     // the app can take over one Android Auto started.
     @PluginMethod
@@ -299,6 +341,16 @@ public class NativePlayerPlugin extends Plugin {
         s.put("durationMs", duration == C.TIME_UNSET ? -1 : duration);
         s.put("index", item != null ? c.getCurrentMediaItemIndex() : -1);
         s.put("id", item != null ? Tracks.itemId(item) : null);
+        boolean liked = false;
+        if (item != null) {
+            try {
+                JSONObject user = new JSONObject(Tracks.jsonOf(item)).optJSONObject("UserData");
+                liked = user != null && user.optBoolean("IsFavorite");
+            } catch (Exception ignored) {
+                // Not liked then.
+            }
+        }
+        s.put("liked", liked);
         s.put("count", c.getMediaItemCount());
         int repeat = c.getRepeatMode();
         s.put("repeat", repeat == Player.REPEAT_MODE_ONE ? "one" : repeat == Player.REPEAT_MODE_ALL ? "all" : "off");
