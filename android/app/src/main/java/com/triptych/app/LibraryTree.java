@@ -78,7 +78,7 @@ final class LibraryTree {
     }
 
     static MediaItem root() {
-        return folder(ROOT, "Triptych", MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, STYLE_LIST, false, null);
+        return folder(ROOT, "Triptych", MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, STYLE_LIST, null);
     }
 
     // The app's word for `key` (see carLabels in nativePlayer.js).
@@ -112,17 +112,17 @@ final class LibraryTree {
         List<MediaItem> out = new ArrayList<>();
         if (ROOT.equals(parentId)) {
             if (page > 0) return out;
-            out.add(folder(HOME, label("home", "Home"), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, STYLE_GRID, false, icon("ic_car_home")));
-            out.add(folder(ALBUMS, label("albums", "Albums"), MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS, STYLE_GRID, false, icon("ic_car_album")));
-            out.add(folder(ARTISTS, label("artists", "Artists"), MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS, STYLE_GRID, false, icon("ic_car_artist")));
-            out.add(folder(PLAYLISTS, label("playlists", "Playlists"), MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, STYLE_LIST, false, icon("ic_car_playlist")));
+            out.add(folder(HOME, label("home", "Home"), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, STYLE_GRID, icon("ic_car_home")));
+            out.add(folder(ALBUMS, label("albums", "Albums"), MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS, STYLE_GRID, icon("ic_car_album")));
+            out.add(folder(ARTISTS, label("artists", "Artists"), MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS, STYLE_GRID, icon("ic_car_artist")));
+            out.add(folder(PLAYLISTS, label("playlists", "Playlists"), MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, STYLE_LIST, icon("ic_car_playlist")));
             return out;
         }
         if (HOME.equals(parentId)) return page > 0 ? out : home();
         if (PLAYLISTS.equals(parentId) && page == 0) {
-            out.add(folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, true, icon("ic_car_heart")));
+            out.add(folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_heart")));
             if (CarLibrary.downloads(context).length() > 0) {
-                out.add(folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, true, icon("ic_car_download")));
+                out.add(folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_download")));
             }
         }
         // Downloads and mixes need no server.
@@ -198,9 +198,9 @@ final class LibraryTree {
             }
         }
         String library = label("library", "Your library");
-        out.add(grouped(folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, true, icon("ic_car_heart")), library));
+        out.add(grouped(folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_heart")), library));
         if (CarLibrary.downloads(context).length() > 0) {
-            out.add(grouped(folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, true, icon("ic_car_download")), library));
+            out.add(grouped(folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_download")), library));
         }
         return out;
     }
@@ -208,12 +208,12 @@ final class LibraryTree {
     MediaItem item(String mediaId) throws Exception {
         switch (mediaId) {
             case ROOT: return root();
-            case HOME: return folder(HOME, label("home", "Home"), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, STYLE_GRID, false, icon("ic_car_home"));
-            case ALBUMS: return folder(ALBUMS, label("albums", "Albums"), MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS, STYLE_GRID, false, icon("ic_car_album"));
-            case ARTISTS: return folder(ARTISTS, label("artists", "Artists"), MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS, STYLE_GRID, false, icon("ic_car_artist"));
-            case PLAYLISTS: return folder(PLAYLISTS, label("playlists", "Playlists"), MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, STYLE_LIST, false, icon("ic_car_playlist"));
-            case LIKED: return folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, true, icon("ic_car_heart"));
-            case DOWNLOADS: return folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, true, icon("ic_car_download"));
+            case HOME: return folder(HOME, label("home", "Home"), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED, STYLE_GRID, icon("ic_car_home"));
+            case ALBUMS: return folder(ALBUMS, label("albums", "Albums"), MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS, STYLE_GRID, icon("ic_car_album"));
+            case ARTISTS: return folder(ARTISTS, label("artists", "Artists"), MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS, STYLE_GRID, icon("ic_car_artist"));
+            case PLAYLISTS: return folder(PLAYLISTS, label("playlists", "Playlists"), MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, STYLE_LIST, icon("ic_car_playlist"));
+            case LIKED: return folder(LIKED, label("liked", "Liked songs"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_heart"));
+            case DOWNLOADS: return folder(DOWNLOADS, label("downloads", "Downloads"), MediaMetadata.MEDIA_TYPE_PLAYLIST, STYLE_LIST, icon("ic_car_download"));
             default: break;
         }
         if (mediaId.startsWith("shuffle|")) return shuffleItem(mediaId.substring("shuffle|".length()));
@@ -363,7 +363,10 @@ final class LibraryTree {
         return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build();
     }
 
-    private static MediaItem folder(String id, String title, int mediaType, int childStyle, boolean playable, Uri icon) {
+    // Opens when tapped, like other music apps in the car: what to play is
+    // inside ("Shuffle play", then the songs). The voice assistant can still
+    // play a list by its id (resolve).
+    private static MediaItem folder(String id, String title, int mediaType, int childStyle, Uri icon) {
         Bundle extras = new Bundle();
         extras.putInt(BROWSABLE_HINT, childStyle);
         extras.putInt(PLAYABLE_HINT, STYLE_LIST);
@@ -373,7 +376,7 @@ final class LibraryTree {
                 .setTitle(title)
                 .setArtworkUri(icon)
                 .setIsBrowsable(true)
-                .setIsPlayable(playable)
+                .setIsPlayable(false)
                 .setMediaType(mediaType)
                 .setExtras(extras)
                 .build())
@@ -419,7 +422,7 @@ final class LibraryTree {
                 .setSubtitle(mix.optString("subtitle", ""))
                 .setArtworkUri(art)
                 .setIsBrowsable(true)
-                .setIsPlayable(true)
+                .setIsPlayable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
                 .setExtras(extras)
                 .build())
@@ -437,7 +440,7 @@ final class LibraryTree {
                 .setArtist(Tracks.str(item, "AlbumArtist"))
                 .setArtworkUri(ArtworkProvider.forItem(context, item))
                 .setIsBrowsable(true)
-                .setIsPlayable(true)
+                .setIsPlayable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_ALBUM)
                 .setExtras(extras)
                 .build())
@@ -454,7 +457,7 @@ final class LibraryTree {
                 .setTitle(Tracks.str(item, "Name"))
                 .setArtworkUri(ArtworkProvider.forItem(context, item))
                 .setIsBrowsable(true)
-                .setIsPlayable(true)
+                .setIsPlayable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_ARTIST)
                 .setExtras(extras)
                 .build())
@@ -468,7 +471,7 @@ final class LibraryTree {
                 .setTitle(Tracks.str(item, "Name"))
                 .setArtworkUri(ArtworkProvider.forItem(context, item))
                 .setIsBrowsable(true)
-                .setIsPlayable(true)
+                .setIsPlayable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
                 .build())
             .build();
