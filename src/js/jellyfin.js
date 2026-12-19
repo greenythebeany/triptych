@@ -21,6 +21,11 @@ function loadOrCreateDeviceId() {
 }
 const DEVICE_ID = loadOrCreateDeviceId();
 
+// The native player (nativePlayer.js) streams and browses with the same id.
+export function getDeviceId() {
+  return DEVICE_ID;
+}
+
 // Jellyfin makes a separate artist for every collaboration credit it finds
 // in tags ("Pitbull feat. Ne-Yo", "Pitbull & Ke$ha", "Palaye Royale/LP"), so
 // searching one artist -- or the Artists page -- listed several. A credit like that is dropped when one of its names is
