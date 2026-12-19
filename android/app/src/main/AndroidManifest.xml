@@ -32,7 +32,7 @@
         </provider>
 
         <!-- Playback on Android (PlaybackService.java): Media3's ExoPlayer
-             and media session -- notification, lock screen, Bluetooth and
+             and media session: notification, lock screen, Bluetooth and
              steering-wheel buttons, Android Auto. The media-session plugin
              (@capgo/capacitor-media-session) is iOS-only now: its service
              is never started here, and its button receiver is dropped so
