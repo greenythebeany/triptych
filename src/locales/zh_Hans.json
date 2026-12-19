@@ -532,5 +532,11 @@
     "turnOff": "关闭",
     "phoneDesc": "与服务器一起播放此手机上保存的音乐。",
     "permissionDenied": "Triptych 需要读取此手机上音乐的权限。你可以在系统设置的“应用 → Triptych → 权限”中允许。"
+  },
+  "car": {
+    "shufflePlay": "随机播放",
+    "signIn": "请在手机上打开 Triptych 并登录",
+    "recentlyAdded": "最近添加",
+    "library": "你的资料库"
   }
 }

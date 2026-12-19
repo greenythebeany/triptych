@@ -121,6 +121,8 @@ export class Player {
 
     this.listeners = {
       trackchange: [],
+      likechange: [],
+      shufflechange: [],
       trackended: [],
       playstate: [],
       timeupdate: [],

@@ -1178,6 +1178,7 @@ async function enterApp(username) {
 }
 
 onPinnedAlbumsChange(loadPinnedAlbumsSidebar);
+onPinnedAlbumsChange(syncCarLibrary);
 
 // ---------- Login form ----------
 btnRetryConnection.addEventListener('click', async () => {
@@ -3620,8 +3621,40 @@ function getGeneratedMixes() {
     const sig = mixesSig(mixes);
     if (lastGeneratedMixes?.sig !== sig) saveGeneratedMixes(day, mixes);
     lastGeneratedMixes = { day, mixes, sig };
+    syncCarLibrary();
   }, () => { generatedMixes = null; });
   return promise;
+}
+
+// Android Auto's Home and Downloads (NativePlayer.setCarLibrary): today's
+// mixes, pinned albums, downloads, and the car's labels in the app's
+// language. Batched, as these change in bursts.
+let carLibraryTimer = null;
+function syncCarLibrary() {
+  if (!player?.setCarLibrary) return;
+  clearTimeout(carLibraryTimer);
+  carLibraryTimer = setTimeout(() => {
+    const day = new Date().toDateString();
+    const mixes = (lastGeneratedMixes?.day === day ? lastGeneratedMixes : storedGeneratedMixes(day))?.mixes || [];
+    const cacheById = new Map((allSongsCache || []).map((tr) => [tr.Id, tr]));
+    const downloads = getDownloadedTracks()
+      .sort((a, b) => (b.downloadedAt || 0) - (a.downloadedAt || 0))
+      .map((entry) => cacheById.get(entry.id) || downloadedEntryToTrack(entry));
+    const labels = {
+      home: t('nav.home'), albums: t('nav.albums'), artists: t('nav.artists'), playlists: t('nav.playlists'),
+      liked: t('nav.liked'), downloads: t('nav.downloads'), madeForYou: t('home.madeForYou'),
+      recentlyPlayed: t('home.recentlyPlayed'), pinned: t('nav.pinnedAlbums'), recentlyAdded: t('car.recentlyAdded'),
+      library: t('car.library'), songs: t('artists.songsSection'), shufflePlay: t('car.shufflePlay'),
+      signIn: t('car.signIn'), like: t('track.like'), unlike: t('queue.unlike'), shuffle: t('player.shuffle'),
+      repeat: t('player.repeat')
+    };
+    player.setCarLibrary({
+      mixes: mixes.map((m) => ({ key: m.key, title: generatedMixTitle(m), tracks: m.tracks })),
+      pinned: getPinnedAlbums(),
+      downloads,
+      labels
+    }).catch((err) => console.error('[car] library not saved:', err));
+  }, 1500);
 }
 
 const SCENE_TITLE_KEYS = {
@@ -4888,6 +4921,7 @@ function buildTrackTable(tracks, queueRef, opts = {}) {
       try {
         if (liked) await jellyfin.likeItem(track.Id);
         else await jellyfin.unlikeItem(track.Id);
+        player?.noteLiked?.(track.Id, liked);
       } catch (err) {
         likeBtn.classList.toggle('liked', !liked);
         track.UserData.IsFavorite = !liked;
@@ -4942,6 +4976,7 @@ function buildTrackTable(tracks, queueRef, opts = {}) {
       onSwipeLeft = async () => {
         try {
           await jellyfin.unlikeItem(track.Id);
+          player?.noteLiked?.(track.Id, false);
           row.remove();
         } catch (err) {
           alert(err.message || t('errors.couldNotUpdateLike'));
@@ -5267,6 +5302,7 @@ function wirePlayer() {
     try {
       if (liked) await jellyfin.likeItem(track.Id);
       else await jellyfin.unlikeItem(track.Id);
+      player.noteLiked?.(track.Id, liked);
     } catch (err) {
       setLikeButtons(!liked);
       track.UserData.IsFavorite = !liked;
@@ -5445,6 +5481,13 @@ function wirePlayer() {
     const current = viewHistory[viewHistory.length - 1];
     if (current?.view === 'downloads') renderView(current);
   });
+  onDownloadsChange(syncCarLibrary);
+  syncCarLibrary();
+  // Liked or shuffled from the car.
+  player.on('likechange', (track) => {
+    if (track === player.currentTrack) setLikeButtons(track.UserData?.IsFavorite);
+  });
+  player.on('shufflechange', updateShuffleButtons);
 
   player.on('playstate', () => {
     const playing = !player.audio.paused;

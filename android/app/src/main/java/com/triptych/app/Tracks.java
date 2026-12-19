@@ -20,6 +20,9 @@ final class Tracks {
     static final String EXTRA_JSON = "triptych.json";
     static final String EXTRA_GAIN = "triptych.gain";
     static final String EXTRA_MIME = "triptych.mime";
+    // Android Auto's "downloaded" badge (MediaConstants.EXTRAS_KEY_DOWNLOAD_STATUS).
+    private static final String DOWNLOAD_STATUS = "android.media.extra.DOWNLOAD_STATUS";
+    private static final long STATUS_DOWNLOADED = 2;
 
     private Tracks() {}
 
@@ -60,11 +63,12 @@ final class Tracks {
         return ticks > 0 ? ticks / 10000 : 0;
     }
 
-    // A Jellyfin song from the browse tree or a search.
+    // A server song (Jellyfin, or Subsonic in Jellyfin's shape) from the
+    // browse tree or a search.
     static MediaItem fromJellyfin(Context context, NativeSession session, JSONObject item, String where) {
         String id = str(item, "Id");
         return build(mediaId(where, id), id, session.streamUri(id), session.streamMimeType(),
-            str(item, "Name"), artistOf(item), str(item, "Album"), ArtworkProvider.forItem(context, item), item);
+            str(item, "Name"), artistOf(item), str(item, "Album"), ArtworkProvider.forItem(context, item), item, false);
     }
 
     // A song the app queued: { id, kind, url, artworkUrl, json }. "jellyfin"
@@ -72,6 +76,11 @@ final class Tracks {
     // (downloads, on-device songs, Subsonic) play from the URL the app would
     // have used, made openable outside the WebView.
     static MediaItem fromApp(Context context, NativeSession session, JSONObject entry) {
+        return fromApp(context, session, entry, "q");
+    }
+
+    // The same, listed in the car (mixes, downloads -- LibraryTree) under `where`.
+    static MediaItem fromApp(Context context, NativeSession session, JSONObject entry, String where) {
         String id = str(entry, "id");
         JSONObject item;
         try {
@@ -79,22 +88,29 @@ final class Tracks {
         } catch (Exception e) {
             item = new JSONObject();
         }
-        boolean server = session != null && "jellyfin".equals(str(entry, "kind"));
+        String kind = str(entry, "kind");
+        boolean server = session != null && ("jellyfin".equals(kind) || ("server".equals(kind) && session.subsonic));
         Uri uri = server ? session.streamUri(id) : NativeSession.toNativeUri(context, str(entry, "url"));
         String mime = server ? session.streamMimeType() : null;
         Uri art = server ? ArtworkProvider.forItem(context, item) : NativeSession.toNativeUri(context, str(entry, "artworkUrl"));
-        return build(mediaId("q", id), id, uri, mime, str(item, "Name"), artistOf(item), str(item, "Album"), art, item);
+        return build(mediaId(where, id), id, uri, mime, str(item, "Name"), artistOf(item), str(item, "Album"), art, item, "file".equals(kind));
     }
 
     private static MediaItem build(String mediaId, String id, Uri uri, String mime, String title, String artist,
-                                   String album, Uri artwork, JSONObject item) {
+                                   String album, Uri artwork, JSONObject item, boolean downloaded) {
         Bundle extras = new Bundle();
         extras.putString(EXTRA_ID, id);
         extras.putString(EXTRA_JSON, item.toString());
         extras.putFloat(EXTRA_GAIN, gainOf(item));
         if (mime != null) extras.putString(EXTRA_MIME, mime);
+        if (downloaded) extras.putLong(DOWNLOAD_STATUS, STATUS_DOWNLOADED);
+        // "Artist · Album" under the title: Android Auto shows the subtitle,
+        // which is otherwise just the artist.
+        String subtitle = album == null || album.isEmpty() ? artist : artist == null || artist.isEmpty() ? album : artist + " · " + album;
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
             .setTitle(title)
+            .setDisplayTitle(title)
+            .setSubtitle(subtitle)
             .setArtist(artist)
             .setAlbumTitle(album)
             .setArtworkUri(artwork)
@@ -171,6 +187,6 @@ final class Tracks {
         String mime = str(o, "mime");
         String art = str(o, "artwork");
         return build(str(o, "mediaId"), str(o, "id"), uri.isEmpty() ? null : Uri.parse(uri), mime.isEmpty() ? null : mime,
-            str(o, "title"), str(o, "artist"), str(o, "album"), art.isEmpty() ? null : Uri.parse(art), item);
+            str(o, "title"), str(o, "artist"), str(o, "album"), art.isEmpty() ? null : Uri.parse(art), item, false);
     }
 }

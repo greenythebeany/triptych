@@ -12,29 +12,37 @@ import org.json.JSONObject;
 
 import java.io.File;
 
-// The signed-in Jellyfin server, read straight from what the app saved
-// through Capacitor Preferences ("triptych_session" in its CapacitorStorage
-// group), plus the playback settings NativePlayerPlugin keeps up to date --
-// so PlaybackService can browse and play for Android Auto while the app
-// itself (its WebView) isn't running. null for Subsonic and on-device-only
-// sessions: those play what the app hands over, but have no car browse tree.
+// The signed-in server, read straight from what the app saved through
+// Capacitor Preferences ("triptych_session" in its CapacitorStorage group),
+// plus the playback settings NativePlayerPlugin keeps up to date -- so
+// PlaybackService can browse and play for Android Auto while the app itself
+// (its WebView) isn't running. Jellyfin or Subsonic (Navidrome and co.);
+// null for on-device-only sessions, which have no car browse tree.
 final class NativeSession {
     private static final String CAPACITOR_PREFS = "CapacitorStorage";
     private static final String SESSION_KEY = "triptych_session";
     // Written by NativePlayerPlugin.setConfig, read here and by PlaybackService.
     static final String PLAYER_PREFS = "triptych_player";
+    // Same as API_VERSION / CLIENT_NAME in subsonic.js.
+    private static final String SUBSONIC_API = "1.16.1";
 
+    final boolean subsonic;
     final String serverUrl;
     final String accessToken;
     final String userId;
+    final String username;
+    final String salt;
     final String deviceId;
     final String clientVersion;
     final int bitrateKbps;
 
-    private NativeSession(String serverUrl, String accessToken, String userId, SharedPreferences config) {
-        this.serverUrl = serverUrl.replaceAll("/+$", "");
-        this.accessToken = accessToken;
-        this.userId = userId;
+    private NativeSession(JSONObject saved, SharedPreferences config) {
+        this.subsonic = "subsonic".equals(saved.optString("type"));
+        this.serverUrl = saved.optString("serverUrl", "").replaceAll("/+$", "");
+        this.accessToken = saved.optString("accessToken", "");
+        this.userId = saved.optString("userId", "");
+        this.username = saved.optString("username", "");
+        this.salt = saved.optString("salt", "");
         this.deviceId = config.getString("deviceId", "triptych-android");
         this.clientVersion = config.getString("clientVersion", "0");
         this.bitrateKbps = config.getInt("bitrateKbps", 0);
@@ -45,12 +53,11 @@ final class NativeSession {
         if (raw == null) return null;
         try {
             JSONObject saved = new JSONObject(raw);
-            if (saved.has("mode") || "subsonic".equals(saved.optString("type"))) return null;
-            String server = saved.optString("serverUrl", "");
-            String token = saved.optString("accessToken", "");
-            String user = saved.optString("userId", "");
-            if (server.isEmpty() || token.isEmpty() || user.isEmpty()) return null;
-            return new NativeSession(server, token, user, context.getSharedPreferences(PLAYER_PREFS, Context.MODE_PRIVATE));
+            if (saved.has("mode")) return null;
+            NativeSession s = new NativeSession(saved, context.getSharedPreferences(PLAYER_PREFS, Context.MODE_PRIVATE));
+            if (s.serverUrl.isEmpty() || s.accessToken.isEmpty()) return null;
+            if (s.subsonic ? s.username.isEmpty() || s.salt.isEmpty() : s.userId.isEmpty()) return null;
+            return s;
         } catch (Exception e) {
             return null;
         }
@@ -62,11 +69,32 @@ final class NativeSession {
             + "\", Version=\"" + clientVersion + "\", Token=\"" + accessToken + "\"";
     }
 
-    // Original quality: the file as-is, which seeks by byte range. A lower
-    // quality is converted as HLS rather than the stream.mp3 the <audio>
-    // element used: ExoPlayer seeks in that and knows the song's length up
-    // front, where the converted MP3 could only be restarted at a new time.
+    // A Subsonic API call (_url in subsonic.js): /rest/<method>.view with the
+    // token auth, plus name/value pairs.
+    Uri subsonicUri(String method, boolean json, String... params) {
+        Uri.Builder b = Uri.parse(serverUrl).buildUpon()
+            .appendEncodedPath("rest/" + method + ".view")
+            .appendQueryParameter("u", username)
+            .appendQueryParameter("t", accessToken)
+            .appendQueryParameter("s", salt)
+            .appendQueryParameter("v", SUBSONIC_API)
+            .appendQueryParameter("c", "Triptych");
+        if (json) b.appendQueryParameter("f", "json");
+        for (int i = 0; i + 1 < params.length; i += 2) b.appendQueryParameter(params[i], params[i + 1]);
+        return b.build();
+    }
+
+    // Jellyfin original quality: the file as-is, which seeks by byte range. A
+    // lower quality is converted as HLS rather than the stream.mp3 the
+    // <audio> element used: ExoPlayer seeks in that and knows the song's
+    // length up front, where the converted MP3 could only be restarted at a
+    // new time. Subsonic: streamUrl in subsonic.js.
     Uri streamUri(String itemId) {
+        if (subsonic) {
+            return bitrateKbps > 0
+                ? subsonicUri("stream", false, "id", itemId, "format", "mp3", "maxBitRate", String.valueOf(bitrateKbps))
+                : subsonicUri("stream", false, "id", itemId, "format", "raw");
+        }
         Uri.Builder b = Uri.parse(serverUrl).buildUpon();
         if (bitrateKbps <= 0) {
             return b.appendEncodedPath("Audio/" + itemId + "/stream")
@@ -89,17 +117,22 @@ final class NativeSession {
     }
 
     String streamMimeType() {
-        return bitrateKbps <= 0 ? null : MimeTypes.APPLICATION_M3U8;
+        return subsonic || bitrateKbps <= 0 ? null : MimeTypes.APPLICATION_M3U8;
     }
 
-    // Like imageUrl in jellyfin.js: the item's own cover, else its album's.
+    // Like imageUrl in jellyfin.js / subsonic.js: the item's own cover (its
+    // tag), else -- tag empty -- its album's, by the album id.
     String imageUrl(String itemId, String tag, int size) {
+        boolean hasTag = tag != null && !tag.isEmpty();
+        if (subsonic) {
+            return subsonicUri("getCoverArt", false, "id", hasTag ? tag : "al-" + itemId, "size", String.valueOf(size)).toString();
+        }
         Uri.Builder b = Uri.parse(serverUrl).buildUpon()
             .appendEncodedPath("Items/" + itemId + "/Images/Primary")
             .appendQueryParameter("maxWidth", String.valueOf(size))
             .appendQueryParameter("maxHeight", String.valueOf(size))
             .appendQueryParameter("quality", "90");
-        if (tag != null && !tag.isEmpty()) b.appendQueryParameter("tag", tag);
+        if (hasTag) b.appendQueryParameter("tag", tag);
         return b.build().toString();
     }
 

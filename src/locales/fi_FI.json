@@ -534,5 +534,11 @@
     "turnOff": "Poista käytöstä",
     "phoneDesc": "Toista tähän puhelimeen tallennettua musiikkia palvelimesi rinnalla.",
     "permissionDenied": "Triptych tarvitsee luvan lukea tämän puhelimen musiikkia. Voit sallia sen järjestelmän asetuksissa kohdassa Sovellukset → Triptych → Luvat."
+  },
+  "car": {
+    "shufflePlay": "Sekoita toisto",
+    "signIn": "Avaa Triptych puhelimessasi ja kirjaudu sisään",
+    "recentlyAdded": "Viimeksi lisätyt",
+    "library": "Kirjastosi"
   }
 }

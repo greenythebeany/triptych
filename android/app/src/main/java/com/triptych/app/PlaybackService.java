@@ -21,11 +21,14 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.session.CommandButton;
+import androidx.media3.session.DefaultMediaNotificationProvider;
 import androidx.media3.session.LibraryResult;
 import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.SessionCommand;
 import androidx.media3.session.SessionCommands;
+import androidx.media3.session.SessionError;
 import androidx.media3.session.SessionResult;
 
 import com.google.common.collect.ImmutableList;
@@ -42,6 +45,7 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Executors;
 
@@ -55,6 +59,21 @@ public class PlaybackService extends MediaLibraryService {
     // Sent by NativePlayerPlugin after it changes the settings in
     // NativeSession.PLAYER_PREFS (volume, ReplayGain, mute).
     static final String COMMAND_RELOAD = "triptych.reload";
+    // The app's shuffle and liked state for the buttons (NativePlayerPlugin.setModes).
+    static final String COMMAND_MODES = "triptych.modes";
+    // The buttons beside play/skip in the car and the notification.
+    private static final String COMMAND_LIKE = "triptych.like";
+    private static final String COMMAND_SHUFFLE = "triptych.shuffle";
+    private static final String COMMAND_REPEAT = "triptych.repeat";
+
+    // The app, while it runs: the car's shuffle button is its shuffle
+    // (smart shuffle and "Add to queue" order live there). Set by
+    // NativePlayerPlugin; null with the app closed, when shuffle is done here.
+    interface Remote {
+        void command(String action);
+    }
+
+    static volatile Remote remote;
     private static final String QUEUE_FILE = "player-queue.json";
 
     private ExoPlayer player;
@@ -70,6 +89,10 @@ public class PlaybackService extends MediaLibraryService {
     // The song playing, so the one that just finished can be logged when
     // the player moves on by itself.
     private String currentItemId;
+    // Shuffle as the buttons show it; with the app closed, the upcoming songs
+    // in their order before shuffling, to put back.
+    private boolean shuffleOn = false;
+    private List<MediaItem> unshuffled;
 
     @Override
     public void onCreate() {
@@ -94,6 +117,11 @@ public class PlaybackService extends MediaLibraryService {
         player.addListener(new Player.Listener() {
             @Override
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && remote == null) {
+                    // A new queue (picked in the car) starts unshuffled.
+                    shuffleOn = false;
+                    unshuffled = null;
+                }
                 if ((reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
                     && currentItemId != null) {
                     PlayLog.add(PlaybackService.this, currentItemId);
@@ -101,6 +129,12 @@ public class PlaybackService extends MediaLibraryService {
                 currentItemId = item != null ? Tracks.itemId(item) : null;
                 applyVolume();
                 scheduleSave();
+                updateButtons();
+            }
+
+            @Override
+            public void onRepeatModeChanged(int repeatMode) {
+                updateButtons();
             }
 
             @Override
@@ -139,7 +173,135 @@ public class PlaybackService extends MediaLibraryService {
         PendingIntent openApp = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         session = new MediaLibrarySession.Builder(this, player, new Callback())
             .setSessionActivity(openApp)
+            .setMediaButtonPreferences(buttons())
             .build();
+
+        // The Triptych mark in the status bar and on the car's media card,
+        // not Media3's generic play icon.
+        DefaultMediaNotificationProvider notifications = new DefaultMediaNotificationProvider.Builder(this).build();
+        notifications.setSmallIcon(R.drawable.ic_stat_triptych);
+        setMediaNotificationProvider(notifications);
+    }
+
+    // ---------- Like / shuffle / repeat buttons ----------
+
+    private static SessionCommand command(String action) {
+        return new SessionCommand(action, Bundle.EMPTY);
+    }
+
+    private ImmutableList<CommandButton> buttons() {
+        boolean liked = false;
+        MediaItem item = player != null ? player.getCurrentMediaItem() : null;
+        if (item != null) {
+            try {
+                JSONObject user = new JSONObject(Tracks.jsonOf(item)).optJSONObject("UserData");
+                liked = user != null && user.optBoolean("IsFavorite");
+            } catch (Exception ignored) {
+                // Not liked then.
+            }
+        }
+        int repeat = player != null ? player.getRepeatMode() : Player.REPEAT_MODE_OFF;
+        return ImmutableList.of(
+            new CommandButton.Builder(liked ? CommandButton.ICON_HEART_FILLED : CommandButton.ICON_HEART_UNFILLED)
+                .setDisplayName(tree.label(liked ? "unlike" : "like", liked ? "Remove from Liked songs" : "Like"))
+                .setSessionCommand(command(COMMAND_LIKE))
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build(),
+            new CommandButton.Builder(shuffleOn ? CommandButton.ICON_SHUFFLE_ON : CommandButton.ICON_SHUFFLE_OFF)
+                .setDisplayName(tree.label("shuffle", "Shuffle"))
+                .setSessionCommand(command(COMMAND_SHUFFLE))
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build(),
+            new CommandButton.Builder(repeat == Player.REPEAT_MODE_ONE ? CommandButton.ICON_REPEAT_ONE
+                    : repeat == Player.REPEAT_MODE_ALL ? CommandButton.ICON_REPEAT_ALL : CommandButton.ICON_REPEAT_OFF)
+                .setDisplayName(tree.label("repeat", "Repeat"))
+                .setSessionCommand(command(COMMAND_REPEAT))
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build());
+    }
+
+    private void updateButtons() {
+        if (session != null) session.setMediaButtonPreferences(buttons());
+    }
+
+    // Likes (or unlikes) the song playing on the server, here so it works
+    // with the app closed; the app hears of it through the player's state.
+    private void toggleLike() {
+        MediaItem item = player.getCurrentMediaItem();
+        NativeSession s = NativeSession.load(this);
+        if (item == null || s == null) return;
+        boolean liked;
+        try {
+            JSONObject user = new JSONObject(Tracks.jsonOf(item)).optJSONObject("UserData");
+            liked = !(user != null && user.optBoolean("IsFavorite"));
+        } catch (Exception e) {
+            return;
+        }
+        String id = Tracks.itemId(item);
+        setLiked(id, liked);
+        executor.execute(() -> {
+            try {
+                LibrarySource.of(s).setFavorite(id, liked);
+            } catch (Exception e) {
+                main.post(() -> setLiked(id, !liked));
+            }
+        });
+    }
+
+    // Marks the queued song liked or not (its saved JSON, so the heart and
+    // the app agree), without interrupting it.
+    private void setLiked(String id, boolean liked) {
+        for (int i = 0; i < player.getMediaItemCount(); i++) {
+            MediaItem item = player.getMediaItemAt(i);
+            if (!id.equals(Tracks.itemId(item))) continue;
+            try {
+                JSONObject json = new JSONObject(Tracks.jsonOf(item));
+                JSONObject user = json.optJSONObject("UserData");
+                if (user == null) user = new JSONObject();
+                if (user.optBoolean("IsFavorite") == liked) continue;
+                user.put("IsFavorite", liked);
+                json.put("UserData", user);
+                Bundle extras = item.mediaMetadata.extras != null ? new Bundle(item.mediaMetadata.extras) : new Bundle();
+                extras.putString(Tracks.EXTRA_JSON, json.toString());
+                player.replaceMediaItem(i, item.buildUpon()
+                    .setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build())
+                    .build());
+            } catch (Exception ignored) {
+                // Left as it was.
+            }
+        }
+        updateButtons();
+    }
+
+    // With the app closed: shuffles the songs after the one playing, or
+    // puts them back in order.
+    private void toggleShuffle() {
+        Remote app = remote;
+        if (app != null) {
+            app.command("shuffle");
+            return;
+        }
+        int from = player.getCurrentMediaItemIndex() + 1;
+        int to = player.getMediaItemCount();
+        if (!shuffleOn) {
+            List<MediaItem> upcoming = new ArrayList<>();
+            for (int i = from; i < to; i++) upcoming.add(player.getMediaItemAt(i));
+            unshuffled = new ArrayList<>(upcoming);
+            Collections.shuffle(upcoming);
+            if (from < to) player.replaceMediaItems(from, to, upcoming);
+            shuffleOn = true;
+        } else {
+            if (unshuffled != null && from <= to) player.replaceMediaItems(from, to, unshuffled);
+            unshuffled = null;
+            shuffleOn = false;
+        }
+        updateButtons();
+    }
+
+    private void cycleRepeat() {
+        int mode = player.getRepeatMode();
+        player.setRepeatMode(mode == Player.REPEAT_MODE_OFF ? Player.REPEAT_MODE_ALL
+            : mode == Player.REPEAT_MODE_ALL ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
     }
 
     @Nullable
@@ -224,18 +386,25 @@ public class PlaybackService extends MediaLibraryService {
 
     // ---------- Session callback: the app's controller, Android Auto, buttons ----------
 
+    // Signed out (or the session expired): the car says to sign in on the phone.
+    private <V> LibraryResult<V> signInError() {
+        return LibraryResult.ofError(new SessionError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED, tree.signInMessage()), null);
+    }
+
     private final class Callback implements MediaLibrarySession.Callback {
         @NonNull
         @Override
         public MediaSession.ConnectionResult onConnect(@NonNull MediaSession mediaSession, @NonNull MediaSession.ControllerInfo controller) {
-            if (!getPackageName().equals(controller.getPackageName())) {
-                return new MediaSession.ConnectionResult.AcceptedResultBuilder(mediaSession).build();
+            SessionCommands.Builder commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(command(COMMAND_LIKE))
+                .add(command(COMMAND_SHUFFLE))
+                .add(command(COMMAND_REPEAT));
+            if (getPackageName().equals(controller.getPackageName())) {
+                commands.add(command(COMMAND_RELOAD)).add(command(COMMAND_MODES));
             }
-            SessionCommands commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                .add(new SessionCommand(COMMAND_RELOAD, Bundle.EMPTY))
-                .build();
             return new MediaSession.ConnectionResult.AcceptedResultBuilder(mediaSession)
-                .setAvailableSessionCommands(commands)
+                .setAvailableSessionCommands(commands.build())
+                .setMediaButtonPreferences(buttons())
                 .build();
         }
 
@@ -248,7 +417,26 @@ public class PlaybackService extends MediaLibraryService {
                 applyVolume();
                 return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
             }
-            return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED));
+            switch (customCommand.customAction) {
+                case COMMAND_LIKE:
+                    toggleLike();
+                    break;
+                case COMMAND_SHUFFLE:
+                    toggleShuffle();
+                    break;
+                case COMMAND_REPEAT:
+                    cycleRepeat();
+                    break;
+                case COMMAND_MODES:
+                    shuffleOn = args.getBoolean("shuffle", shuffleOn);
+                    unshuffled = null;
+                    if (args.containsKey("id")) setLiked(args.getString("id", ""), args.getBoolean("liked"));
+                    else updateButtons();
+                    break;
+                default:
+                    return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED));
+            }
+            return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
         }
 
         @NonNull
@@ -269,8 +457,8 @@ public class PlaybackService extends MediaLibraryService {
             return executor.submit(() -> {
                 try {
                     return LibraryResult.ofItemList(tree.children(parentId, page, pageSize), params);
-                } catch (LibraryTree.NotSignedInException e) {
-                    return LibraryResult.ofError(LibraryResult.RESULT_ERROR_SESSION_AUTHENTICATION_EXPIRED);
+                } catch (LibrarySource.NotSignedInException e) {
+                    return signInError();
                 } catch (Exception e) {
                     return LibraryResult.ofError(LibraryResult.RESULT_ERROR_IO);
                 }
@@ -284,8 +472,8 @@ public class PlaybackService extends MediaLibraryService {
             return executor.submit(() -> {
                 try {
                     return LibraryResult.ofItem(tree.item(mediaId), null);
-                } catch (LibraryTree.NotSignedInException e) {
-                    return LibraryResult.ofError(LibraryResult.RESULT_ERROR_SESSION_AUTHENTICATION_EXPIRED);
+                } catch (LibrarySource.NotSignedInException e) {
+                    return signInError();
                 } catch (Exception e) {
                     return LibraryResult.ofError(LibraryResult.RESULT_ERROR_IO);
                 }
@@ -304,6 +492,8 @@ public class PlaybackService extends MediaLibraryService {
                         if (session != null) session.notifySearchResultChanged(browser, query, count, params);
                     });
                     return LibraryResult.ofVoid();
+                } catch (LibrarySource.NotSignedInException e) {
+                    return signInError();
                 } catch (Exception e) {
                     return LibraryResult.ofError(LibraryResult.RESULT_ERROR_IO);
                 }
@@ -319,6 +509,8 @@ public class PlaybackService extends MediaLibraryService {
             return executor.submit(() -> {
                 try {
                     return LibraryResult.ofItemList(tree.search(query, page, pageSize), params);
+                } catch (LibrarySource.NotSignedInException e) {
+                    return signInError();
                 } catch (Exception e) {
                     return LibraryResult.ofError(LibraryResult.RESULT_ERROR_IO);
                 }

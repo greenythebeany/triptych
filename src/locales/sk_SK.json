@@ -550,5 +550,11 @@
     "camera": "Kamera",
     "play": "Tlačidlo prehrať",
     "off": "Vypnuté"
+  },
+  "car": {
+    "shufflePlay": "Náhodne prehrať",
+    "signIn": "Otvorte Triptych v telefóne a prihláste sa",
+    "recentlyAdded": "Nedávno pridané",
+    "library": "Vaša knižnica"
   }
 }

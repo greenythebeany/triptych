@@ -532,5 +532,11 @@
     "turnOff": "끄기",
     "phoneDesc": "서버와 함께 이 휴대전화에 저장된 음악을 재생합니다.",
     "permissionDenied": "이 휴대전화의 음악을 읽으려면 권한이 필요합니다. 시스템 설정의 앱 → Triptych → 권한에서 허용할 수 있습니다."
+  },
+  "car": {
+    "shufflePlay": "셔플 재생",
+    "signIn": "휴대전화에서 Triptych를 열고 로그인하세요",
+    "recentlyAdded": "최근 추가됨",
+    "library": "내 보관함"
   }
 }

@@ -20,7 +20,7 @@ import java.net.URL;
 import java.util.Arrays;
 import java.util.regex.Pattern;
 
-// Jellyfin covers as content:// URIs, for Android Auto's browse lists (the
+// Server covers (Jellyfin or Subsonic) as content:// URIs, for Android Auto's browse lists (the
 // car fetches artwork itself and takes no http URLs) and the media
 // notification. Each cover is fetched once with the signed-in session,
 // cropped to a centred square -- covers that aren't square came out
@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 public class ArtworkProvider extends ContentProvider {
     private static final int SIZE = 512;
     private static final int MAX_CACHED = 400;
-    private static final Pattern SAFE = Pattern.compile("[A-Za-z0-9-]{1,64}");
+    private static final Pattern SAFE = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
 
     // Cover for a Jellyfin item (a track, album, playlist or artist), or null
     // when it has none. Tracks without their own art use their album's, like
@@ -77,8 +77,10 @@ public class ArtworkProvider extends ContentProvider {
             conn = (HttpURLConnection) new URL(session.imageUrl(id, tag, SIZE)).openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(8000);
-            conn.setRequestProperty("Authorization", session.authHeader());
-            conn.setRequestProperty("X-Emby-Token", session.accessToken);
+            if (!session.subsonic) {
+                conn.setRequestProperty("Authorization", session.authHeader());
+                conn.setRequestProperty("X-Emby-Token", session.accessToken);
+            }
             if (conn.getResponseCode() != 200) return;
             Bitmap source;
             try (InputStream in = conn.getInputStream()) {
